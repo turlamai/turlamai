@@ -2,10 +2,17 @@
 
 import unittest
 
-from scripts.audit_product_docs import audit_page
+from scripts.audit_product_docs import audit_page, audit_service_sources
 
 
 class SourceLinkAuditTests(unittest.TestCase):
+    def test_service_sources_require_actual_files(self):
+        spec = {"required_sources": ["Dockerfile", "pitboard/site.rkt"]}
+        count, issues = audit_service_sources(spec, {"Dockerfile"})
+        self.assertEqual(count, 2)
+        self.assertEqual(issues, ["pitboard/site.rkt: required service source is missing"])
+        self.assertEqual(audit_service_sources(spec, set(spec["required_sources"]))[1], [])
+
     def test_local_assets_query_strings_and_cross_page_anchors(self):
         files = {"docs/index.html", "docs/guide.html", "docs/styles.css", "docs/logo.svg"}
         pages = {"docs/guide.html": '<section id="setup">Install</section>'}
