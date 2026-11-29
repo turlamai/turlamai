@@ -3,7 +3,7 @@
   "sites": [
     {
       "repo": "taskly",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html",
         "manual.html"
@@ -11,7 +11,7 @@
     },
     {
       "repo": "booklight",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html",
         "guide.html"
@@ -19,7 +19,7 @@
     },
     {
       "repo": "movebit",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html",
         "manual.html"
@@ -27,7 +27,7 @@
     },
     {
       "repo": "autarx",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html",
         "guide.html"
@@ -35,7 +35,7 @@
     },
     {
       "repo": "syncpilot",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html",
         "guide.html"
@@ -50,7 +50,7 @@
     },
     {
       "repo": "hackdigest",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html",
         "guide.html"
@@ -58,7 +58,7 @@
     },
     {
       "repo": "gptp-studio",
-      "root": "docs",
+      "root": "site",
       "pages": [
         "index.html"
       ]
