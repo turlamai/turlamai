@@ -1,8 +1,18 @@
 import unittest
-from scripts.audit_live_sites import compare_source_and_live, parse_title
+from unittest.mock import patch
+from scripts.audit_live_sites import compare_source_and_live, parse_title, probe_service
 
 
 class LiveProbeTests(unittest.TestCase):
+    @patch("scripts.audit_live_sites.urlopen")
+    def test_unreachable_service_is_not_a_pass(self, opener):
+        from urllib.error import HTTPError
+        opener.side_effect = HTTPError("https://pitboard.jrtx.site/", 404, "Not Found", {}, None)
+        _, info, error = probe_service({"repo": "pitboard", "domain": "pitboard.jrtx.site",
+                                        "health_path": "/health", "title_contains": "PITBOARD"})
+        self.assertIsNone(info)
+        self.assertIn("404", error)
+
     def test_title_with_entities(self):
         self.assertEqual(parse_title("<html><title>Booklight &amp; Notes</title></html>"), "Booklight & Notes")
 
