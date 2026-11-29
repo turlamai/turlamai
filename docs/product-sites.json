@@ -101,13 +101,6 @@
       ]
     },
     {
-      "repo": "relaypilot",
-      "root": "site",
-      "pages": [
-        "index.html"
-      ]
-    },
-    {
       "repo": "keel",
       "root": "site",
       "pages": [
