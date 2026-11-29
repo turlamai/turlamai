@@ -51,6 +51,8 @@ def published_assets(owner, repo):
 
 def inspect_site(owner, spec):
     repo = spec["repo"]
+    if spec.get("kind") == "service":
+        return repo, 0, {}, []  # no checked-in static release-download pages
     checked = 0
     problems = []
     tagged = {}
