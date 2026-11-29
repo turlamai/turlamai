@@ -52,7 +52,33 @@ def compare_source_and_live(source, live):
     return source_title, live_title, exact
 
 
+def probe_service(spec):
+    repo = spec["repo"]
+    domain = spec["domain"]
+    if not re.fullmatch(r"[a-z0-9.-]+\.jrtx\.site", domain):
+        return repo, None, "invalid service domain"
+    base = "https://" + domain
+    try:
+        def get(path):
+            request = Request(base + path, headers={"User-Agent": "turlamai-product-qa/1.0"})
+            with urlopen(request, timeout=15) as response:
+                if response.geturl() != base + path:
+                    raise ValueError("unexpected redirect: " + response.geturl())
+                return response.status, response.headers.get_content_type(), response.read(2_000_000).decode("utf-8")
+        status, mime, body = get("/")
+        if status != 200 or mime != "text/html" or spec["title_contains"].casefold() not in parse_title(body).casefold():
+            return repo, None, "service landing page status, MIME or title mismatch"
+        status, mime, body = get(spec["health_path"])
+        if status != 200 or body.strip() != "ok":
+            return repo, None, "service health response mismatch"
+        return repo, {"domain": domain, "status": status, "service_health": True}, None
+    except (HTTPError, URLError, TimeoutError, ValueError, UnicodeError) as error:
+        return repo, None, f"service deployment could not be checked: {error}"
+
+
 def probe_site(owner, spec):
+    if spec.get("kind") == "service":
+        return probe_service(spec)
     repo = spec["repo"]
     path = f'{spec["root"]}/index.html'
     prefix = f"https://raw.githubusercontent.com/{owner}/{repo}/main/"
@@ -96,6 +122,8 @@ def main():
         if problem:
             failures += 1
             print(f"FAIL {repo}: {problem} — {info}")
+        elif info.get("service_health"):
+            print(f"PASS {repo}: {info['domain']} landing and health routes verified")
         else:
             drift += not info["exact_source_bytes"]
             print(f"PASS {repo}: {info['domain']} HTTP {info['status']} title matched; exact-source={info['exact_source_bytes']}")
