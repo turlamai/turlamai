@@ -13,6 +13,66 @@ class LiveProbeTests(unittest.TestCase):
         self.assertIsNone(info)
         self.assertIn("404", error)
 
+    def service_response(self, path, body, mime="text/html", status=200, url=None):
+        from unittest.mock import MagicMock
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.geturl.return_value = url or "https://pitboard.jrtx.site" + path
+        response.status = status
+        response.headers.get_content_type.return_value = mime
+        response.read.return_value = body.encode("utf-8")
+        return response
+
+    def service_spec(self):
+        return {"repo": "pitboard", "domain": "pitboard.jrtx.site",
+                "health_path": "/health", "title_contains": "PITBOARD"}
+
+    @patch("scripts.audit_live_sites.urlopen")
+    def test_service_requires_landing_and_health(self, opener):
+        opener.side_effect = [
+            self.service_response("/", "<title>Pitboard — Journal</title>"),
+            self.service_response("/health", "ok\n", "text/plain"),
+        ]
+        repo, info, error = probe_service(self.service_spec())
+        self.assertEqual(repo, "pitboard")
+        self.assertIsNone(error)
+        self.assertTrue(info["service_health"])
+        self.assertEqual([call.args[0].full_url for call in opener.call_args_list],
+                         ["https://pitboard.jrtx.site/", "https://pitboard.jrtx.site/health"])
+
+    @patch("scripts.audit_live_sites.urlopen")
+    def test_service_rejects_unhealthy_response(self, opener):
+        for status, body in [(200, "unhealthy"), (503, "ok")]:
+            with self.subTest(status=status, body=body):
+                opener.side_effect = [
+                    self.service_response("/", "<title>Pitboard</title>"),
+                    self.service_response("/health", body, "text/plain", status),
+                ]
+                _, info, error = probe_service(self.service_spec())
+                self.assertIsNone(info)
+                self.assertIn("health response mismatch", error)
+
+    @patch("scripts.audit_live_sites.urlopen")
+    def test_service_rejects_wrong_landing_identity(self, opener):
+        for title, mime in [("Hosting error", "text/html"), ("Pitboard", "text/plain")]:
+            with self.subTest(title=title, mime=mime):
+                opener.reset_mock()
+                opener.side_effect = [self.service_response("/", "<title>" + title + "</title>", mime)]
+                _, info, error = probe_service(self.service_spec())
+                self.assertIsNone(info)
+                self.assertIn("landing page", error)
+                self.assertEqual(opener.call_count, 1)
+
+    @patch("scripts.audit_live_sites.urlopen")
+    def test_service_rejects_redirect(self, opener):
+        opener.side_effect = [
+            self.service_response("/", "<title>Pitboard</title>",
+                                  url="https://other.jrtx.site/"),
+        ]
+        _, info, error = probe_service(self.service_spec())
+        self.assertIsNone(info)
+        self.assertIn("unexpected redirect", error)
+
     def test_title_with_entities(self):
         self.assertEqual(parse_title("<html><title>Booklight &amp; Notes</title></html>"), "Booklight & Notes")
 
