@@ -111,8 +111,12 @@ def html_drift_details(source, live):
             continue
         for token in left[i:j]:
             counts["source-" + token[0]] += 1
+            if token[0] in ("start", "end", "empty"):
+                counts["source-tag:" + token[1]] += 1
         for token in right[k:l]:
             counts["live-" + token[0]] += 1
+            if token[0] in ("start", "end", "empty"):
+                counts["live-tag:" + token[1]] += 1
     return dict(sorted(counts.items()))
 
 
