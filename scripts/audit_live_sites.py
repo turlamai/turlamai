@@ -52,6 +52,54 @@ def compare_source_and_live(source, live):
     return source_title, live_title, exact
 
 
+class MarkupTokens(HTMLParser):
+    """Lexical comparison only; not a browser DOM or rendering equivalence test."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tokens = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tokens.append(("start", tag, tuple(attrs)))
+
+    def handle_startendtag(self, tag, attrs):
+        self.tokens.append(("empty", tag, tuple(attrs)))
+
+    def handle_endtag(self, tag):
+        self.tokens.append(("end", tag))
+
+    def handle_data(self, data):
+        # Keep whitespace, scripts, styles and visible text intact.
+        self.tokens.append(("data", data))
+
+    def handle_comment(self, data):
+        self.tokens.append(("comment", data))
+
+    def handle_decl(self, decl):
+        self.tokens.append(("decl", decl))
+
+    def handle_pi(self, data):
+        self.tokens.append(("pi", data))
+
+    def unknown_decl(self, data):
+        self.tokens.append(("unknown-decl", data))
+
+
+def markup_tokens(html):
+    parser = MarkupTokens()
+    parser.feed(html.replace("\r\n", "\n"))
+    parser.close()
+    return parser.tokens
+
+
+def classify_html_difference(source, live):
+    if source.replace("\r\n", "\n") == live.replace("\r\n", "\n"):
+        return "exact-normalized"
+    if markup_tokens(source) == markup_tokens(live):
+        return "same-parser-tokens"
+    return "different-parser-tokens"
+
+
 def probe_service(spec):
     repo = spec["repo"]
     domain = spec["domain"]
@@ -95,7 +143,10 @@ def probe_site(owner, spec):
             body = response.read(2_000_000).decode("utf-8", errors="replace")
         source_title, live_title, exact = compare_source_and_live(source, body)
         info = {"domain": cname, "status": status, "source_title": source_title,
-                "live_title": live_title, "exact_source_bytes": exact}
+                "live_title": live_title, "exact_source_bytes": exact,
+                "html_difference": classify_html_difference(source, body),
+                "source_sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+                "live_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest()}
         if status != 200 or mime != "text/html":
             return repo, info, f"unexpected HTTP status or content type: {status} {mime}"
         if not source_title or source_title != live_title:
@@ -118,6 +169,8 @@ def main():
             checked.append(future.result())
     failures = 0
     drift = 0
+    same_tokens = 0
+    different_tokens = 0
     for repo, info, problem in sorted(checked):
         if problem:
             failures += 1
@@ -126,8 +179,13 @@ def main():
             print(f"PASS {repo}: {info['domain']} landing and health routes verified")
         else:
             drift += not info["exact_source_bytes"]
-            print(f"PASS {repo}: {info['domain']} HTTP {info['status']} title matched; exact-source={info['exact_source_bytes']}")
+            same_tokens += info["html_difference"] == "same-parser-tokens"
+            different_tokens += info["html_difference"] == "different-parser-tokens"
+            print(f"PASS {repo}: {info['domain']} HTTP {info['status']} title matched; exact-source={info['exact_source_bytes']}; difference={info['html_difference']}")
+            if not info["exact_source_bytes"]:
+                print(f"  source-sha256={info['source_sha256']} live-sha256={info['live_sha256']}")
     print(f"Checked {len(checked)} deployed sites: {failures} failures; {drift} non-identical HTML bodies for review.")
+    print(f"HTML drift: {same_tokens} same parser tokens; {different_tokens} different parser tokens (not rendering equivalence or proof of stale deployment).")
     print("Not tested: CSS visual layout, language switching, dynamic assets, OS-specific installs, updates.")
     return 1 if failures else 0
 
