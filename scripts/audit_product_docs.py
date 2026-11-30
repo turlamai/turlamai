@@ -146,9 +146,16 @@ def github_get(url: str) -> bytes:
         return response.read()
 
 
+def audit_service_sources(spec: dict, files: set[str]) -> tuple[int, list[str]]:
+    required = spec["required_sources"]
+    if not required:
+        return 0, ["service requires explicit source files"]
+    return len(required), [f"{path}: required service source is missing"
+                           for path in required if path not in files]
+
+
 def inspect_site(owner: str, spec: dict) -> tuple[str, int, list[str]]:
     repository = spec["repo"]
-    root = spec["root"]
     name = f"{owner}/{repository}"
     tree_url = f"https://api.github.com/repos/{owner}/{repository}/git/trees/main?recursive=1"
     try:
@@ -158,6 +165,11 @@ def inspect_site(owner: str, spec: dict) -> tuple[str, int, list[str]]:
         if "tree" not in tree:
             return name, 0, ["Git tree unavailable (check repository visibility / branch)"]
         files = {item["path"] for item in tree["tree"] if item.get("type") == "blob"}
+
+        if spec.get("kind") == "service":
+            count, errors = audit_service_sources(spec, files)
+            return name, count, errors
+        root = spec["root"]
 
         @lru_cache(maxsize=64)
         def read_html(path: str) -> str:
@@ -212,7 +224,7 @@ def main() -> int:
                 print(f"  - {error}")
         else:
             print(f"PASS {name} ({checked} local references)")
-    print(f"Checked {len(results)} sites, {total} relative references, {failures} source errors.")
+    print(f"Checked {len(results)} sites, {total} source references or required service files, {failures} source errors.")
     print("Not covered: deployed reachability, remote URLs, release assets, CSS imports without url(), visual/UI behavior.")
     return 1 if failures else 0
 
