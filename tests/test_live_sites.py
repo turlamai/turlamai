@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.audit_live_sites import classify_html_difference, compare_source_and_live, parse_title, probe_service
+from scripts.audit_live_sites import html_drift_details, classify_html_difference, compare_source_and_live, parse_title, probe_service
 
 
 class LiveProbeTests(unittest.TestCase):
@@ -72,6 +72,16 @@ class LiveProbeTests(unittest.TestCase):
         _, info, error = probe_service(self.service_spec())
         self.assertIsNone(info)
         self.assertIn("unexpected redirect", error)
+
+    def test_drift_details_reports_inserted_tag_without_content(self):
+        source = "<html><body><p>Original</p></body></html>"
+        live = source.replace("</body>", '<script nonce="private">injected()</script></body>')
+        details = html_drift_details(source, live)
+        self.assertEqual(details, {"live-data": 1, "live-end": 1,
+                                   "live-start": 1, "live-tag:script": 2})
+        self.assertEqual(html_drift_details(source, source), {})
+        self.assertNotIn("private", str(details))
+        self.assertNotIn("injected()", str(details))
 
     def test_drift_exact_after_line_endings(self):
         self.assertEqual(classify_html_difference("<p>x</p>\r\n", "<p>x</p>\n"),
