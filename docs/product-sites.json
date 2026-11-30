@@ -111,7 +111,7 @@
       "repo": "pitboard",
       "kind": "service",
       "domain": "pitboard.jrtx.site",
-      "health_path": "/health",
+      "health_path": "/healthz",
       "title_contains": "PITBOARD",
       "required_sources": [
         "Dockerfile",
