@@ -100,6 +100,22 @@ def classify_html_difference(source, live):
     return "different-parser-tokens"
 
 
+def html_drift_details(source, live):
+    """Report token categories without dumping page content into CI logs."""
+    from collections import Counter
+    from difflib import SequenceMatcher
+    left, right = markup_tokens(source), markup_tokens(live)
+    counts = Counter()
+    for tag, i, j, k, l in SequenceMatcher(None, left, right, autojunk=True).get_opcodes():
+        if tag == "equal":
+            continue
+        for token in left[i:j]:
+            counts["source-" + token[0]] += 1
+        for token in right[k:l]:
+            counts["live-" + token[0]] += 1
+    return dict(sorted(counts.items()))
+
+
 def probe_service(spec):
     repo = spec["repo"]
     domain = spec["domain"]
@@ -147,6 +163,8 @@ def probe_site(owner, spec):
                 "html_difference": classify_html_difference(source, body),
                 "source_sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
                 "live_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest()}
+        if not exact:
+            info["drift_details"] = html_drift_details(source, body)
         if status != 200 or mime != "text/html":
             return repo, info, f"unexpected HTTP status or content type: {status} {mime}"
         if not source_title or source_title != live_title:
@@ -184,6 +202,7 @@ def main():
             print(f"PASS {repo}: {info['domain']} HTTP {info['status']} title matched; exact-source={info['exact_source_bytes']}; difference={info['html_difference']}")
             if not info["exact_source_bytes"]:
                 print(f"  source-sha256={info['source_sha256']} live-sha256={info['live_sha256']}")
+                print("  changed-token-categories=" + json.dumps(info["drift_details"], sort_keys=True))
     print(f"Checked {len(checked)} deployed sites: {failures} failures; {drift} non-identical HTML bodies for review.")
     print(f"HTML drift: {same_tokens} same parser tokens; {different_tokens} different parser tokens (not rendering equivalence or proof of stale deployment).")
     print("Not tested: CSS visual layout, language switching, dynamic assets, OS-specific installs, updates.")
