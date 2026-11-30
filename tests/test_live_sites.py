@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.audit_live_sites import compare_source_and_live, parse_title, probe_service
+from scripts.audit_live_sites import classify_html_difference, compare_source_and_live, parse_title, probe_service
 
 
 class LiveProbeTests(unittest.TestCase):
@@ -72,6 +72,28 @@ class LiveProbeTests(unittest.TestCase):
         _, info, error = probe_service(self.service_spec())
         self.assertIsNone(info)
         self.assertIn("unexpected redirect", error)
+
+    def test_drift_exact_after_line_endings(self):
+        self.assertEqual(classify_html_difference("<p>x</p>\r\n", "<p>x</p>\n"),
+                         "exact-normalized")
+
+    def test_drift_markup_spelling_only(self):
+        self.assertEqual(classify_html_difference("<P class='hero'>A &amp; B</P>",
+                                                  '<p class="hero">A &amp; B</p>'),
+                         "same-parser-tokens")
+
+    def test_drift_preserves_text_links_and_code(self):
+        pairs = [
+            ("<p>Hello world</p>", "<p>Hello  world</p>"),
+            ('<a href="/old">Go</a>', '<a href="/new">Go</a>'),
+            ("<script>let a = 1;</script>", "<script>let a = 2;</script>"),
+            ("<style>p{color:red}</style>", "<style>p{color:blue}</style>"),
+            ("<!-- old --><p>x</p>", "<!-- new --><p>x</p>"),
+        ]
+        for source, live in pairs:
+            with self.subTest(source=source, live=live):
+                self.assertEqual(classify_html_difference(source, live),
+                                 "different-parser-tokens")
 
     def test_title_with_entities(self):
         self.assertEqual(parse_title("<html><title>Booklight &amp; Notes</title></html>"), "Booklight & Notes")
