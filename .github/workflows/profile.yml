@@ -1,0 +1,38 @@
+name: Profile links
+on:
+  pull_request:
+    paths: [README.md, .github/workflows/profile.yml]
+  push:
+    branches: [main]
+    paths: [README.md, .github/workflows/profile.yml]
+permissions:
+  contents: read
+jobs:
+  repositories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check canonical links and bilingual project lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          links() {
+            grep -Eo 'https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+' | sort
+          }
+          grep -qx "# 图兰智" README.md
+          grep -qx '## 中文' README.md
+          sed '/^## 中文$/,$d' README.md | links > "$RUNNER_TEMP/en"
+          sed -n '/^## 中文$/,$p' README.md | links > "$RUNNER_TEMP/zh"
+          diff -u "$RUNNER_TEMP/en" "$RUNNER_TEMP/zh"
+          while read -r url; do
+            canonical=$(gh api "repos/${url#https://github.com/}" --jq 'select(.private == false) | .html_url')
+            if [[ "$canonical" != "$url" ]]; then
+              echo "Replace $url with its public canonical URL: $canonical"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/en"
