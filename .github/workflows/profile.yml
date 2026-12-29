@@ -24,6 +24,7 @@ jobs:
           links() {
             grep -Eo 'https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+' | sort
           }
+          grep -qx "# 图兰智" README.md
           grep -qx '## 中文' README.md
           sed '/^## 中文$/,$d' README.md | links > "$RUNNER_TEMP/en"
           sed -n '/^## 中文$/,$p' README.md | links > "$RUNNER_TEMP/zh"
